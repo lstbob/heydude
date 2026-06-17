@@ -1,0 +1,23 @@
+# Generated source code (heydude produces code in the user's CWD, not the repo,
+# but just in case something ends up here)
+src/
+tests/
+deploy/
+
+# Editor/OS
+.DS_Store
+*.swp
+*.swo
+*~
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Node
+node_modules/
+dist/
+build/

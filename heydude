@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# heydude — Multi-agent feature development system
+# Usage: heydude <what do you want to build?>
+set -euo pipefail
+
+if [ $# -eq 0 ]; then
+    echo "Usage: heydude <what do you want to build?>"
+    echo ""
+    echo "Examples:"
+    echo "  heydude I want to build a CLI expense tracker"
+    echo "  heydude Build a REST API for a todo app with PostgreSQL"
+    echo "  heydude Create an enterprise SaaS platform for inventory management"
+    exit 1
+fi
+
+HEYDUDE_DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+export OPENCODE_CONFIG="$HEYDUDE_DIR/opencode.json"
+export OPENCODE_CONFIG_DIR="$HEYDUDE_DIR/.opencode"
+
+exec opencode --agent swarm-coordinator --prompt "$*"

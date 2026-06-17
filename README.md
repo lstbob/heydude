@@ -20,7 +20,9 @@ You describe what you want to build
   → Architect Agent recommends tech stack tailored to your needs
   → Implementation Agents build features one by one, priority order
     Spec (TDD) → Domain (if DDD) → Application → Web API → Infrastructure → Cloud (if needed)
-  → You get working, tested code
+  → SecOps Unc reviews for vulnerabilities
+  → The Chief does final quality check
+  → You get working, tested, reviewed code
 ```
 
 Each agent is a specialized opencode subagent with domain-specific prompts and tool permissions.
@@ -76,6 +78,8 @@ Coordinator: "On a scale of 1-5, how confident is this?"
 You: "5, let's proceed"
 ```
 
+After you approve, **SecOps Unc** and **The Chief** review the requirements for security concerns and feasibility. Any findings are resolved before moving on.
+
 Say `proceed to architecture` when ready.
 
 ### Phase 2: Architecture
@@ -90,6 +94,8 @@ The architect agent analyzes your requirements and recommends:
 
 You review, discuss, and approve.
 
+After you approve, **SecOps Unc** reviews the architecture for attack surface, authentication, data protection, and secrets management. **The Chief** reviews for engineering soundness — are the abstractions right? Will it scale operationally? Findings are resolved before Phase 3 begins.
+
 ### Phase 3: Feature Implementation
 
 Features are built one by one in priority order. Each feature is a vertical slice:
@@ -101,9 +107,9 @@ Feature #1 (highest priority)
   → Application agent implements use cases
   → Web API agent implements endpoints (matching OpenAPI spec)
   → Infrastructure agent wires DB, CI/CD, logging
-   → All tests pass ✓
-   → SecOps Unc reviews for vulnerabilities ✓
-   → The Chief does final quality check ✓
+  → All tests pass ✓
+  → SecOps Unc reviews for vulnerabilities ✓
+  → The Chief does final quality check ✓
 
 Feature #2 → Feature #3 → ...
 ```

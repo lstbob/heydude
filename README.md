@@ -161,33 +161,47 @@ You're notified whenever a decision outside the agreed spec is needed.
 | **SecOps Unc** | Security review, threat modeling, vuln scanning | Phase 1-3 (always) |
 | **The Chief** | Final code review, bug finding, quality gate | Phase 1-3 (always) |
 
-## Configuration
-
-Config lives in `.opencode/` within the heydude repo:
+## Repo Structure
 
 ```
-.opencode/
-├── agents/                   # System prompts for each agent
-│   ├── swarm-coordinator.md
-│   ├── swarm-architect.md
-│   ├── swarm-spec.md
-│   ├── swarm-domain.md
-│   ├── swarm-application.md
-│   ├── swarm-web-api.md
-│   ├── swarm-infrastructure.md
-│   ├── swarm-cloud.md
-│   ├── swarm-secops.md
-│   └── swarm-chief.md
-├── skills/swarm-discovery/   # Product discovery skill
-├── swarm/artifacts/          # Shared outputs (requirements, ADRs, specs)
-└── swarm/state/              # Agent working memory
+heydude/
+├── heydude                      # CLI entry point (add this to $PATH)
+├── opencode.json                # Global config (skill permissions)
+├── AGENTS.md                    # Swarm protocol rules
+├── README.md
+├── samples/                     # Example projects built with heydude
+│
+├── .opencode/
+│   ├── agents/                  # System prompts for each agent
+│   │   ├── swarm-coordinator.md
+│   │   ├── swarm-architect.md
+│   │   ├── swarm-spec.md
+│   │   ├── swarm-domain.md
+│   │   ├── swarm-application.md
+│   │   ├── swarm-web-api.md
+│   │   ├── swarm-infrastructure.md
+│   │   ├── swarm-cloud.md
+│   │   ├── swarm-secops.md
+│   │   └── swarm-chief.md
+│   ├── skills/
+│   │   └── swarm-discovery/     # Product discovery skill
+│   └── swarm/
+│       ├── artifacts/           # Shared outputs (requirements, ADRs, specs)
+│       └── state/               # Per-agent working memory
 ```
 
-To customize agent behavior, edit the Markdown prompts in `.opencode/agents/`.
+The `heydude` script lives at the repo root, not inside `.opencode/`, because:
+
+- It needs to be on your `$PATH` to run from any directory
+- It's a thin wrapper that sets `OPENCODE_CONFIG` + `OPENCODE_CONFIG_DIR` pointing to the repo, then launches `opencode --agent swarm-coordinator --prompt "..."`
+
+All agent prompts and permissions auto-register from `.opencode/agents/*.md` — no additional config needed when adding new agents.
 
 ## How Code Generation Works
 
-Generated source code is written to **your current working directory**, not the heydude repo. The standard layout created by the architect agent looks like:
+Generated source code is written to **your current working directory**, not the heydude repo. The `heydude` script uses `OPENCODE_CONFIG_DIR` to keep all agent config in the repo while code lands in your project.
+
+The standard layout created by the architect agent looks like:
 
 ```
 src/

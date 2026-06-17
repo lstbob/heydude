@@ -39,6 +39,8 @@ The system runs in 3 phases within a single opencode session.
 | `swarm-web-api` | subagent | Phase 3 | Controllers, middleware, OpenAPI compliance |
 | `swarm-infrastructure` | subagent | Phase 3 | DB, repos, CI/CD, logging, telemetry |
 | `swarm-cloud` | subagent | Phase 3* | Docker, K8s, Terraform, monitoring |
+| `swarm-secops` | subagent | Phases 1-3 | Security review, threat modeling, vulnerability scanning |
+| `swarm-chief` | subagent | Phases 1-3 | Final code review, bug finding, quality gate |
 
 *Conditional — activated only if the architect determines they're needed.
 

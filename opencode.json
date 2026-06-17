@@ -141,6 +141,44 @@
         },
         "task": { "*": "deny" }
       }
+    },
+    "swarm-secops": {
+      "mode": "subagent",
+      "description": "Security reviewer — 20+ years white hat experience. Reviews all phases for vulnerabilities.",
+      "prompt": { "file": ".opencode/agents/swarm-secops.md" },
+      "color": "#ff5722",
+      "permission": {
+        "read": "allow",
+        "grep": "allow",
+        "glob": "allow",
+        "edit": "deny",
+        "bash": {
+          "semgrep *": "allow",
+          "which *": "allow",
+          "npm *": "ask",
+          "pytest*": "ask"
+        },
+        "task": { "*": "deny" }
+      }
+    },
+    "swarm-chief": {
+      "mode": "subagent",
+      "description": "Final reviewer — 30+ years engineering experience. Last gate before merge.",
+      "prompt": { "file": ".opencode/agents/swarm-chief.md" },
+      "color": "#607d8b",
+      "permission": {
+        "read": "allow",
+        "grep": "allow",
+        "glob": "allow",
+        "edit": "deny",
+        "bash": {
+          "npm test*": "ask",
+          "pytest*": "ask",
+          "git diff*": "allow",
+          "git log*": "allow"
+        },
+        "task": { "*": "deny" }
+      }
     }
   },
   "permission": {

@@ -101,7 +101,9 @@ Feature #1 (highest priority)
   → Application agent implements use cases
   → Web API agent implements endpoints (matching OpenAPI spec)
   → Infrastructure agent wires DB, CI/CD, logging
-  → All tests pass ✓
+   → All tests pass ✓
+   → SecOps Unc reviews for vulnerabilities ✓
+   → The Chief does final quality check ✓
 
 Feature #2 → Feature #3 → ...
 ```
@@ -111,30 +113,31 @@ You're notified whenever a decision outside the agreed spec is needed.
 ## Architecture
 
 ```
-┌──────────────────────────────────────────────────────────┐
-│                     heydude CLI                            │
-│  Sets OPENCODE_CONFIG + OPENCODE_CONFIG_DIR, launches     │
-│  opencode --agent swarm-coordinator --prompt "..."        │
-└──────────────────────────┬───────────────────────────────┘
-                           │
-┌──────────────────────────▼───────────────────────────────┐
-│                   Coordinator (Phase 1-3)                  │
-│  Loads discovery skill, tasks architect & impl agents     │
-└──┬──────┬──────┬──────┬──────┬──────┬──────┬─────────────┘
-   │      │      │      │      │      │      │
-   ▼      ▼      ▼      ▼      ▼      ▼      ▼
-┌──────┐┌──────┐┌──────┐┌──────┐┌──────┐┌──────┐
-│Discov││Arch  ││Spec  ││Domain││App   ││Web   │
-│(Skill)││(Sub) ││(Sub) ││(Sub)*││(Sub) ││API   │
-│      ││      ││(TDD) ││      ││      ││(Sub) │
-└──────┘└──────┘└──────┘└──────┘└──────┘└──────┘
-   ───┬───   ───┬───        │      │      │
-      │         │           ▼      ▼      ▼
-  Phase 1    Phase 2     ┌──────┐┌──────┐
-                         │Infra ││Cloud │
-                         │(Sub) ││(Sub)*│
-                         └──────┘└──────┘
-                         * Conditional — activated if architect decides
+┌──────────────────────────────────────────────────────────────┐
+│                     heydude CLI                                │
+│  Sets OPENCODE_CONFIG + OPENCODE_CONFIG_DIR, launches         │
+│  opencode --agent swarm-coordinator --prompt "..."            │
+└────────────────────────────┬─────────────────────────────────┘
+                             │
+┌────────────────────────────▼─────────────────────────────────┐
+│                   Coordinator (Phase 1-3)                      │
+│  Loads discovery skill, tasks architect & impl agents         │
+└──┬──────┬──────┬──────┬──────┬──────┬──────┬──────┬──────────┘
+   │      │      │      │      │      │      │      │
+   ▼      ▼      ▼      ▼      ▼      ▼      ▼      ▼
+┌──────┐┌──────┐┌──────┐┌──────┐┌──────┐┌──────┐┌──────┐┌──────┐
+│Discov││Arch  ││Spec  ││Domain││App   ││Web   ││SecOps││Chief │
+│(Skill)││(Sub) ││(Sub) ││(Sub)*││(Sub) ││API   ││(Sub) ││(Sub) │
+│      ││      ││(TDD) ││      ││      ││(Sub) ││Review││Review│
+└──────┘└──────┘└──────┘└──────┘└──────┘└──────┘└──────┘└──────┘
+   ───┬───   ───┬───        │      ││     │
+      │         │           │      ││     │
+  Phase 1    Phase 2        ▼      ▼▼     ▼
+                          ┌──────┐┌──────┐
+                          │Infra ││Cloud │
+                          │(Sub) ││(Sub)*│
+                          └──────┘└──────┘
+                          * Conditional — activated if architect decides
 ```
 
 ### Agents
@@ -149,6 +152,8 @@ You're notified whenever a decision outside the agreed spec is needed.
 | **Web API** | REST/gRPC endpoints, OpenAPI compliance | Always |
 | **Infrastructure** | DB, repos, CI/CD, logging, telemetry | Always |
 | **Cloud** | Docker, K8s, Terraform, monitoring | Only if cloud needed |
+| **SecOps Unc** | Security review, threat modeling, vuln scanning | Phase 1-3 (always) |
+| **The Chief** | Final code review, bug finding, quality gate | Phase 1-3 (always) |
 
 ## Configuration
 
@@ -164,7 +169,9 @@ Config lives in `.opencode/` within the heydude repo:
 │   ├── swarm-application.md
 │   ├── swarm-web-api.md
 │   ├── swarm-infrastructure.md
-│   └── swarm-cloud.md
+│   ├── swarm-cloud.md
+│   ├── swarm-secops.md
+│   └── swarm-chief.md
 ├── skills/swarm-discovery/   # Product discovery skill
 ├── swarm/artifacts/          # Shared outputs (requirements, ADRs, specs)
 └── swarm/state/              # Agent working memory

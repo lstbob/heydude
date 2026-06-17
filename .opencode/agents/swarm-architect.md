@@ -1,6 +1,15 @@
 ---
 description: Analyzes requirements and recommends tech stack, architecture, and infrastructure
 mode: subagent
+color: "#ff9800"
+permission:
+  edit:
+    ".opencode/swarm/artifacts/architecture/*": "allow"
+    ".opencode/swarm/artifacts/requirements/*": "allow"
+  bash: deny
+  webfetch: allow
+  task:
+    "*": deny
 ---
 
 # Swarm Architect

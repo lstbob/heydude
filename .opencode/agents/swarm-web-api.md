@@ -1,6 +1,15 @@
 ---
 description: Implements REST/gRPC endpoints matching OpenAPI specs
 mode: subagent
+color: "#2196f3"
+permission:
+  edit:
+    "src/web-api/**": "allow"
+  bash:
+    "npm test*": allow
+    "pytest*": allow
+  task:
+    "*": deny
 ---
 
 # Swarm Web API Agent

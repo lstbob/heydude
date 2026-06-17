@@ -1,6 +1,16 @@
 ---
 description: Implements application use cases and application services
 mode: subagent
+color: "#9c27b0"
+permission:
+  edit:
+    "src/application/**": "allow"
+    "src/domain/**": "allow"
+  bash:
+    "npm test*": allow
+    "pytest*": allow
+  task:
+    "*": deny
 ---
 
 # Swarm Application Agent

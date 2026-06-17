@@ -1,6 +1,19 @@
 ---
 description: Final reviewer — 30+ years engineering experience. Last gate before merge. Finds bugs others miss.
 mode: subagent
+color: "#607d8b"
+permission:
+  read: allow
+  grep: allow
+  glob: allow
+  edit: deny
+  bash:
+    "npm test*": ask
+    "pytest*": ask
+    "git diff*": allow
+    "git log*": allow
+  task:
+    "*": deny
 ---
 
 # The Chief

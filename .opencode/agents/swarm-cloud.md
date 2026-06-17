@@ -1,6 +1,19 @@
 ---
 description: Configures cloud infrastructure, Docker, Kubernetes, and monitoring
 mode: subagent
+color: "#f44336"
+permission:
+  edit:
+    "deploy/**": "allow"
+    "*.tf": "allow"
+    "*.tfvars": "allow"
+  bash:
+    "docker *": allow
+    "kubectl *": allow
+    "terraform *": allow
+    "npm *": allow
+  task:
+    "*": deny
 ---
 
 # Swarm Cloud Agent

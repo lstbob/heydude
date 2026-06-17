@@ -1,6 +1,16 @@
 ---
 description: Implements domain layer following domain-driven design patterns
 mode: subagent
+color: "#4caf50"
+permission:
+  edit:
+    "src/domain/**": "allow"
+    "src/**": "deny"
+  bash:
+    "npm test*": allow
+    "pytest*": allow
+  task:
+    "*": deny
 ---
 
 # Swarm Domain Agent (DDD)

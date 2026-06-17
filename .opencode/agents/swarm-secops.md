@@ -1,6 +1,19 @@
 ---
 description: Security reviewer — 20+ years white hat experience. Reviews for vulnerabilities across all phases.
 mode: subagent
+color: "#ff5722"
+permission:
+  read: allow
+  grep: allow
+  glob: allow
+  edit: deny
+  bash:
+    "semgrep *": allow
+    "which *": allow
+    "npm *": ask
+    "pytest*": ask
+  task:
+    "*": deny
 ---
 
 # SecOps Unc

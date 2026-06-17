@@ -1,6 +1,20 @@
 ---
 description: Implements persistence, CI/CD, logging, and telemetry
 mode: subagent
+color: "#795548"
+permission:
+  edit:
+    "src/infrastructure/**": "allow"
+    "src/**": "allow"
+    ".github/**": "allow"
+  bash:
+    "npm *": allow
+    "npx *": allow
+    "pytest*": allow
+    "pip*": allow
+    "git *": allow
+  task:
+    "*": deny
 ---
 
 # Swarm Infrastructure Agent

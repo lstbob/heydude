@@ -1,6 +1,18 @@
 ---
 description: Writes tests and OpenAPI specs from user requirements (TDD — Red phase)
 mode: subagent
+color: "#e91e63"
+permission:
+  edit:
+    "tests/**": "allow"
+    ".opencode/swarm/artifacts/specs/*": "allow"
+  bash:
+    "*": ask
+    "npm test*": allow
+    "npx jest*": allow
+    "pytest*": allow
+  task:
+    "*": deny
 ---
 
 # Swarm Spec Agent (TDD)

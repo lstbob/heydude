@@ -1,6 +1,15 @@
 ---
 description: Orchestrates the multi-agent swarm for end-to-end feature development
 mode: primary
+color: "#00bcd4"
+permission:
+  task:
+    "*": deny
+    "swarm-*": allow
+  edit: allow
+  bash: allow
+  skill:
+    swarm-discovery: allow
 ---
 
 # Swarm Coordinator

@@ -1,0 +1,203 @@
+project_structure:
+  description: >
+    Monorepo layout for OMFG Books — ASP.NET Core Web API backend with
+    Angular SPA frontend, organized as a modular monolith with
+    bounded-context feature folders.
+
+  top_level:
+    - path: src/
+      description: Source code
+      children:
+        - path: OMFG.Api/
+          description: ASP.NET Core Web API project (bounded-context folders)
+        - path: OMFG.Web/
+          description: Angular SPA project
+    - path: tests/
+      description: Test projects
+      children:
+        - path: OMFG.Api.Tests/
+          description: xUnit unit tests (services, auth, validation)
+        - path: OMFG.Api.IntegrationTests/
+          description: xUnit integration tests (controllers, webhooks via WebApplicationFactory + Testcontainers)
+        - path: OMFG.E2E.Tests/
+          description: Playwright end-to-end tests (consolidated — NOT in src/OMFG.Web/)
+    - path: .github/workflows/
+      description: CI/CD pipelines
+    - path: Dockerfile
+      description: Multi-stage production build (Angular → .NET → runtime, non-root user)
+    - path: docker-compose.yml
+      description: Local development environment (.NET + PostgreSQL + optional Angular)
+
+  backend:
+    project: src/OMFG.Api/
+    framework: ASP.NET Core 8+ Web API
+    language: C# 12
+    organization: >
+      Bounded-context feature folders under BoundedContexts/.
+      Cross-cutting code (Middleware, Auth, Data, BackgroundJobs) at root.
+      NOT flat Controllers/Services/Models/ folders.
+    folders:
+      - path: Program.cs
+        description: Application entry point, DI registration, middleware pipeline
+      - path: Middleware/
+        description: Cross-cutting ASP.NET Core middleware
+        files:
+          - ExceptionMiddleware.cs
+          - RequestLoggingMiddleware.cs
+          - SecurityHeadersMiddleware.cs
+      - path: Auth/
+        description: JWT token service and authorization policies
+        files:
+          - JwtTokenService.cs
+          - Policies.cs
+      - path: Data/
+        description: Shared EF Core DbContext and migrations
+        children:
+          - path: AppDbContext.cs
+          - path: Migrations/
+      - path: BackgroundJobs/
+        description: Background services (IHostedService)
+        files:
+          - ReservationCleanupJob.cs
+      - path: Extensions/
+        description: Extension methods for service registration and health checks
+      - path: BoundedContexts/
+        description: Feature modules organized by bounded context
+        children:
+          - path: Accounts/
+            description: User management, JWT auth, login
+            children:
+              - path: AccountsController.cs
+              - path: AccountsService.cs
+              - path: Models/
+              - path: Dtos/
+              - path: Data/
+          - path: Catalog/
+            description: Books, categories, browsing, searching
+            children:
+              - path: CatalogController.cs
+              - path: CatalogService.cs
+              - path: Models/
+              - path: Dtos/
+              - path: Data/
+          - path: Inventory/
+            description: Stock tracking, two-phase reservation
+            children:
+              - path: InventoryController.cs
+              - path: InventoryService.cs
+              - path: Models/
+              - path: Dtos/
+              - path: Data/
+          - path: Cart/
+            description: Shopping cart (localStorage for guests, DB for users)
+            children:
+              - path: CartController.cs
+              - path: CartService.cs
+              - path: Models/
+              - path: Dtos/
+              - path: Data/
+          - path: Checkout/
+            description: Order placement, Stripe payment, webhook handling
+            children:
+              - path: CheckoutController.cs
+              - path: CheckoutService.cs
+              - path: StripeService.cs
+              - path: StripeWebhookHandler.cs
+              - path: Models/
+              - path: Dtos/
+              - path: Data/
+          - path: Orders/
+            description: Order management, status transitions, fulfillment
+            children:
+              - path: OrdersController.cs
+              - path: OrdersService.cs
+              - path: Models/
+              - path: Dtos/
+              - path: Data/
+      - path: wwwroot/
+        description: Angular build output (gitignored, generated at build time)
+    root_files:
+      - appsettings.json
+      - appsettings.Development.json
+      - appsettings.Production.json
+      - Properties/launchSettings.json
+
+  frontend:
+    project: src/OMFG.Web/
+    framework: Angular (standalone components, latest stable)
+    language: TypeScript
+    notes: >
+      Guest cart stored in localStorage. Access token in memory.
+      Refresh token via HttpOnly cookie (withCredentials: true).
+      All npm dependencies pinned to exact versions.
+    folders:
+      - path: src/app/core/
+        description: Singleton services, guards, interceptors, models
+        children:
+          - path: services/
+            files:
+              - auth.service.ts
+              - cart.service.ts        # Manages localStorage guest cart
+              - catalog.service.ts
+              - order.service.ts
+          - path: guards/
+            files:
+              - auth.guard.ts
+              - admin.guard.ts
+          - path: interceptors/
+            files:
+              - auth.interceptor.ts    # JWT attachment + cookie refresh
+              - error.interceptor.ts
+          - path: models/
+            files:
+              - book.model.ts
+              - cart.model.ts
+              - order.model.ts
+              - user.model.ts
+      - path: src/app/features/
+        description: Lazy-loaded feature modules
+        children:
+          - path: catalog/
+            description: Browse, search, book detail
+          - path: cart/
+            description: Shopping cart
+          - path: checkout/
+            description: Checkout flow
+          - path: auth/
+            description: Login, profile, order history
+          - path: admin/
+            description: Admin dashboard (guarded)
+      - path: src/app/shared/
+        description: Shared components, directives, pipes
+      - path: src/app/layouts/
+        description: Layout components
+    note: No e2e/ directory under src/OMFG.Web/ — E2E tests consolidated to tests/OMFG.E2E.Tests/
+
+  testing:
+    backend_unit:
+      project: tests/OMFG.Api.Tests/
+      framework: xUnit + Moq + FluentAssertions
+      pattern: One test class per service class
+      folders:
+        - path: Services/
+        - path: Auth/
+    backend_integration:
+      project: tests/OMFG.Api.IntegrationTests/
+      framework: xUnit + WebApplicationFactory + Testcontainers.PostgreSql
+      notes: All critical paths test against real PostgreSQL (not InMemory)
+      folders:
+        - path: Controllers/
+        - path: Webhooks/
+    e2e:
+      project: tests/OMFG.E2E.Tests/
+      framework: Playwright
+      notes: Consolidated E2E tests. Seeds via API calls in beforeAll().
+      specs:
+        - guest-checkout.spec.ts
+        - registered-checkout.spec.ts
+        - admin-flow.spec.ts
+
+  architecture_pattern: modular-monolith (bounded-context folders)
+  backend_deployment: Single Docker container (.NET + Angular static files, non-root user)
+  frontend_strategy: Angular SPA consuming REST API (guest cart in localStorage)
+  database: PostgreSQL 16+ via Entity Framework Core (Npgsql), TLS enforced

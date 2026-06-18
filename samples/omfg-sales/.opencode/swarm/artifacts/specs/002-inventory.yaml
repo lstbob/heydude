@@ -1,0 +1,457 @@
+openapi: 3.0.3
+info:
+  title: OMFG Books - Inventory Management (Admin)
+  description: >
+    Admin endpoints for managing book inventory — stock tracking, low-stock
+    alerts, manual stock adjustments with audit history.
+  version: 1.0.0
+servers:
+  - url: /
+
+paths:
+  # ===========================================================================
+  # GET /api/admin/inventory — Paginated inventory list
+  # ===========================================================================
+  /api/admin/inventory:
+    get:
+      summary: List inventory items with pagination and filtering
+      description: >
+        Returns a paginated list of inventory items. Can be filtered to show
+        only low-stock items, and searched by book title or ISBN.
+      tags: [Admin Inventory]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+            minimum: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 100
+        - name: lowStockOnly
+          in: query
+          schema:
+            type: boolean
+            default: false
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+            enum: [title, stockQuantity, availableQuantity, lastUpdated]
+            default: title
+        - name: sortDirection
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: asc
+      responses:
+        '200':
+          description: Paginated inventory list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedResultOfInventoryItem'
+
+  # ===========================================================================
+  # GET /api/admin/inventory/alerts — Low-stock alerts
+  # ===========================================================================
+  /api/admin/inventory/alerts:
+    get:
+      summary: Get low-stock alerts
+      description: >
+        Returns all books where StockQuantity is at or below the
+        LowStockThreshold, ordered by most critical (lowest available quantity
+        first).
+      tags: [Admin Inventory]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: List of low-stock alerts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LowStockAlert'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  # ===========================================================================
+  # GET /api/admin/inventory/{bookId} — Single inventory detail
+  # ===========================================================================
+  /api/admin/inventory/{bookId}:
+    get:
+      summary: Get inventory details for a single book
+      tags: [Admin Inventory]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: bookId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Inventory item details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryItem'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Book not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
+  # ===========================================================================
+  # POST /api/admin/inventory/{bookId}/adjust — Adjust stock
+  # ===========================================================================
+  /api/admin/inventory/{bookId}/adjust:
+    post:
+      summary: Manually adjust stock quantity
+      description: >
+        Adjust the stock quantity for a book. Positive values increase stock
+        (restocking), negative values decrease stock (manual removal).
+        Stock cannot go below zero. A reason is required for all adjustments.
+      tags: [Admin Inventory]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: bookId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockAdjustmentRequest'
+      responses:
+        '200':
+          description: Updated inventory item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryItem'
+        '400':
+          description: Bad request (validation error or insufficient stock)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Book not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
+  # ===========================================================================
+  # GET /api/admin/inventory/history/{bookId} — Adjustment history
+  # ===========================================================================
+  /api/admin/inventory/history/{bookId}:
+    get:
+      summary: Get stock adjustment history for a book
+      description: >
+        Returns a paginated audit log of all manual stock adjustments for a
+        specific book, including the delta, reason, who performed it, and when.
+      tags: [Admin Inventory]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: bookId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+            minimum: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: Paginated adjustment history
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedResultOfStockAdjustment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Book not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
+components:
+  # ===========================================================================
+  # SECURITY
+  # ===========================================================================
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  # ===========================================================================
+  # RESPONSES
+  # ===========================================================================
+  responses:
+    Unauthorized:
+      description: Authentication required
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    Forbidden:
+      description: Insufficient permissions (requires ROLE_ADMIN)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+  # ===========================================================================
+  # SCHEMAS
+  # ===========================================================================
+  schemas:
+    # -------------------------------------------------------------------------
+    # InventoryItem
+    # -------------------------------------------------------------------------
+    InventoryItem:
+      type: object
+      properties:
+        bookId:
+          type: string
+          format: uuid
+        bookTitle:
+          type: string
+        bookIsbn:
+          type: string
+        stockQuantity:
+          type: integer
+        reservedQuantity:
+          type: integer
+        availableQuantity:
+          type: integer
+          description: Computed — stockQuantity minus reservedQuantity
+        lowStockThreshold:
+          type: integer
+        lastUpdated:
+          type: string
+          format: date-time
+      required:
+        - bookId
+        - bookTitle
+        - bookIsbn
+        - stockQuantity
+        - reservedQuantity
+        - availableQuantity
+        - lowStockThreshold
+        - lastUpdated
+
+    # -------------------------------------------------------------------------
+    # PaginatedResultOfInventoryItem
+    # -------------------------------------------------------------------------
+    PaginatedResultOfInventoryItem:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/InventoryItem'
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        totalCount:
+          type: integer
+        totalPages:
+          type: integer
+        hasPreviousPage:
+          type: boolean
+        hasNextPage:
+          type: boolean
+
+    # -------------------------------------------------------------------------
+    # LowStockAlert
+    # -------------------------------------------------------------------------
+    LowStockAlert:
+      type: object
+      properties:
+        bookId:
+          type: string
+          format: uuid
+        bookTitle:
+          type: string
+        bookIsbn:
+          type: string
+        stockQuantity:
+          type: integer
+        reservedQuantity:
+          type: integer
+        availableQuantity:
+          type: integer
+        lowStockThreshold:
+          type: integer
+        deficit:
+          type: integer
+          description: >
+            How far below the threshold (threshold - stock).
+            Positive means below threshold. Zero means exactly at threshold.
+        lastUpdated:
+          type: string
+          format: date-time
+      required:
+        - bookId
+        - bookTitle
+        - bookIsbn
+        - stockQuantity
+        - reservedQuantity
+        - availableQuantity
+        - lowStockThreshold
+        - deficit
+        - lastUpdated
+
+    # -------------------------------------------------------------------------
+    # StockAdjustmentRequest
+    # -------------------------------------------------------------------------
+    StockAdjustmentRequest:
+      type: object
+      properties:
+        quantity:
+          type: integer
+          description: >
+            Positive to increase stock (restocking), negative to decrease.
+            Zero is not allowed. The resulting stock cannot go below zero.
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Required. Explains why the adjustment was made.
+      required:
+        - quantity
+        - reason
+
+    # -------------------------------------------------------------------------
+    # StockAdjustment (history record)
+    # -------------------------------------------------------------------------
+    StockAdjustment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        bookId:
+          type: string
+          format: uuid
+        previousQuantity:
+          type: integer
+        newQuantity:
+          type: integer
+        delta:
+          type: integer
+        reason:
+          type: string
+        performedBy:
+          type: string
+          description: Name or email of the admin who made the adjustment
+        performedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - bookId
+        - previousQuantity
+        - newQuantity
+        - delta
+        - reason
+        - performedBy
+        - performedAt
+
+    # -------------------------------------------------------------------------
+    # PaginatedResultOfStockAdjustment
+    # -------------------------------------------------------------------------
+    PaginatedResultOfStockAdjustment:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/StockAdjustment'
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        totalCount:
+          type: integer
+        totalPages:
+          type: integer
+        hasPreviousPage:
+          type: boolean
+        hasNextPage:
+          type: boolean
+
+    # -------------------------------------------------------------------------
+    # ProblemDetails (RFC 9457)
+    # -------------------------------------------------------------------------
+    ProblemDetails:
+      type: object
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string

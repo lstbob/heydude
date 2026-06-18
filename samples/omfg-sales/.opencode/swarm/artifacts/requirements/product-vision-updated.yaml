@@ -1,0 +1,101 @@
+project:
+  name: "OMFG Books — Online Bookstore"
+  type: web-app
+  description: >
+    A small online bookstore complementing a brick-and-mortar shop.
+    Customers browse a catalog of books, add them to a cart, and place orders.
+    The architecture is a modular monolith with ASP.NET Core + Angular,
+    deployed to Railway on a $100/month infrastructure budget.
+
+scope:
+  unchanged_from_original: true
+  in_scope:
+    - Product catalog (books with title, author, ISBN, price, description, cover image, categories)
+    - Inventory tracking with stock counts from day one
+    - Search and browse with category filters
+    - Shopping cart (add/remove/update quantities)
+    - Guest checkout (email only, cash payment options)
+    - Customer accounts (admin-enrolled, login, profile, order history)
+    - Checkout with multiple payment methods
+    - Admin area (manage products, manage customers, view/manage orders)
+    - Order management and fulfillment
+    - Email notifications for order confirmations and pickup
+
+security_decisions:
+  admin_accounts: >
+    Admin accounts are invite-only, created by the system owner via CLI/seed.
+    Customer accounts are created by the admin only (not self-signup).
+    Simple RBAC with ROLE_CUSTOMER and ROLE_ADMIN.
+  payment_card_data: >
+    No raw card numbers ever touch our servers or database. All card
+    payments are processed entirely via Stripe (Stripe Checkout).
+    Pay-on-delivery and in-store pickup are handled off-system.
+  authentication:
+    hashing: >
+      PBKDF2 with SHA-256, 600,000 iterations (ASP.NET Core Identity V3 default).
+      Not Argon2id — ASP.NET Core Identity does NOT ship with Argon2id.
+      Argon2id available post-MVP via third-party NuGet package.
+    password_min_length: 10
+    password_requirements: "Uppercase + lowercase + digit + non-alphanumeric"
+    rate_limit: >
+      100 req/min/IP unauthenticated, 200 req/min/user authenticated.
+      Login: 5 req/min/IP. Stripe checkout: 5 req/min/user. Webhook: 10 req/min/IP.
+    lockout: >
+      Progressive delay (1s after 3 failures, 5s after 5, 30s after 7).
+      Not hard lockout — prevents DoS against known accounts.
+      Admin accounts EXCLUDED from automated lockout.
+    refresh_token_storage: "HttpOnly, Secure, SameSite=Strict cookie"
+    access_token_storage: "Angular service memory (not localStorage)"
+  tls: "TLS 1.2+ required for all connections. Let's Encrypt for certificates. sslmode=required for PostgreSQL."
+  csrf: >
+    JWT in Authorization header (Bearer) — inherently immune to CSRF.
+    No CSRF-specific mitigation needed. Refresh tokens in SameSite=Strict cookies.
+  security_headers: >
+    CSP (self + Stripe), HSTS (max-age=31536000; includeSubDomains),
+    X-Frame-Options (DENY), X-Content-Type-Options (nosniff),
+    Referrer-Policy (strict-origin-when-cross-origin).
+  image_url_validation: >
+    HTTPS-only scheme. Reject private IP ranges (RFC 1918, loopback, link-local,
+    cloud metadata). Client-side rendering — no server-side image fetching.
+  dependency_management: >
+    All production npm packages pinned to exact versions.
+    npm audit runs in CI (fails on HIGH/CRITICAL). No runtime CDN dependencies.
+  guest_cart: >
+    Stored in Angular localStorage as JSON. Sent to server only at checkout.
+    No server-side sessions. Merge on login via API endpoint.
+  docker_security: >
+    Non-root user (appuser) in container. Read-only root filesystem.
+  database_security: >
+    TLS enforced (sslmode=require). Startup validation. Proper indexing.
+    Unique constraint on ProcessedStripeEvents.EventId for webhook idempotency.
+
+non_functional_requirements:
+  uptime_target: "99% (acceptable for a small shop)"
+  backup: "Daily automated database backup, 30-day retention"
+  page_load_target: "< 2 seconds"
+  logging: "Structured JSON logging for auth, orders, and admin actions. 90-day retention."
+  data_retention: "Inactive accounts deleted after 2 years. Order data retained for tax compliance (7 years)."
+  privacy: "Account deletion and data export endpoints for GDPR/CCPA compliance."
+
+architecture_decisions:
+  project_structure: >
+    Bounded-context feature folders under BoundedContexts/.
+    Not flat Controllers/Services/Models/. Each bounded context is self-contained.
+  stock_reservation: >
+    Two-phase: reserved_quantity on order creation, decrement on webhook.
+    Background job releases expired reservations after 30 minutes.
+  api_versioning: "None for MVP. URL-prefix versioning (/api/v2/) post-MVP."
+  customer_authorization: >
+    All customer endpoints filter by JWT sub claim. Admin bypasses via role check.
+  email_resilience: >
+    Polly retry (2 attempts, exponential backoff). Admin resend button.
+    Logging of all attempts.
+  health_check: >
+    ASP.NET Core Health Checks middleware with Npgsql DB connectivity check.
+    Minimal response (no version/config info).
+  cors: >
+    Development: localhost:4200 with AllowCredentials.
+    Production (same origin): no CORS. Never AllowAnyOrigin in production.
+  spa_fallback_order: >
+    StaticFiles → Routing → CORS → Auth → Authz → Endpoints → Fallback.
+    API routes matched before SPA fallback.

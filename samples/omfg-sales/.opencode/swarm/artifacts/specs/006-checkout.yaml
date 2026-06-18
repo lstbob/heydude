@@ -1,0 +1,440 @@
+openapi: 3.0.3
+info:
+  title: OMFG Books - Checkout & Payment
+  description: |
+    Checkout flow, Stripe payment processing, webhook handling, and order management.
+
+    ## Payment Flows
+    1. **Stripe**: POST /api/checkout → Stripe Checkout URL → redirect to Stripe →
+       Stripe sends checkout.session.completed webhook → order confirmed
+    2. **Pay-on-delivery**: Order created immediately with payment_status=unpaid
+    3. **In-store pickup**: Order created immediately with payment_status=unpaid
+
+    ## Guest Checkout
+    - Guests can use pay-on-delivery or in-store pickup only (not Stripe)
+    - Must provide email + shipping address
+
+    ## Two-Phase Stock Reservation
+    - **Phase 1 (order initiated)**: reserved_quantity += qty (atomic SQL)
+    - **Phase 2 (Stripe webhook)**: stock -= qty, reserved -= qty
+    - **For cash/pickup**: Phase 1 + Phase 2 happen atomically at order placement
+  version: 1.0.0
+servers:
+  - url: /
+
+paths:
+  # =========================================================================
+  # CHECKOUT
+  # =========================================================================
+  /api/checkout:
+    post:
+      summary: Place an order (checkout)
+      description: |
+        Creates an order from the current cart contents and processes payment.
+
+        **For authenticated users with Stripe**: Reserves stock, creates order with
+        pending status, creates Stripe Checkout Session, returns checkout URL.
+
+        **For authenticated users with pay-on-delivery/in-store**: Decrements stock
+        immediately, creates order with confirmed status, returns success.
+
+        **For guest users**: Accepts only pay-on-delivery or in-store pickup.
+        Requires guestEmail and shippingAddress. Guest cart items must be sent
+        in the request body.
+
+        **Idempotency**: Provide an `Idempotency-Key` header to prevent duplicate
+        order creation. If the key was already used, the existing order is returned.
+      tags: [Checkout]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckoutRequestDto'
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: |
+            Unique key for idempotent order creation. If provided and already used,
+            returns the existing order instead of creating a duplicate.
+      responses:
+        '200':
+          description: |
+            Checkout processed successfully. For Stripe payments, returns a
+            checkout URL to redirect to Stripe. For cash/pickup, returns the
+            confirmed order directly.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckoutResponseDto'
+        '400':
+          description: Bad request (validation error, empty cart, insufficient stock, invalid payment method)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Unauthenticated — missing or invalid JWT (required for Stripe)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
+  # =========================================================================
+  # STRIPE WEBHOOK
+  # =========================================================================
+  /api/stripe/webhook:
+    post:
+      summary: Stripe webhook handler
+      description: |
+        Receives Stripe webhook events (at-least-once delivery).
+
+        **Security**: Verifies Stripe-Signature header using EventUtility.ConstructEvent().
+        Returns 400 if signature header is missing or invalid.
+
+        **Idempotency**: Stores processed Stripe event IDs in ProcessedStripeEvents
+        table with unique constraint. Duplicate events return 200 without reprocessing.
+
+        **Supported events**:
+        - checkout.session.completed → confirms order, decrements stock
+        - checkout.session.expired → releases reserved stock, cancels order
+      tags: [Stripe Webhook]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Raw Stripe event JSON (typed per event type)
+      responses:
+        '200':
+          description: Webhook event processed (or duplicate, still returns 200)
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: 'OK'
+        '400':
+          description: Missing or invalid Stripe-Signature header
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
+  # =========================================================================
+  # ORDER DETAIL & MANAGEMENT
+  # =========================================================================
+  /api/orders/{orderNumber}:
+    get:
+      summary: Get order detail
+      description: |
+        Returns full order details including items, payment info, and status.
+
+        **Authorization**:
+        - Customers can view only their own orders
+        - Admins can view any order
+        - Guest orders are accessible by order number only (no auth required)
+      tags: [Orders]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: orderNumber
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^ORD-\d{5}$'
+          description: Human-readable order number (e.g., ORD-00001)
+      responses:
+        '200':
+          description: Order details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDetailDto'
+        '404':
+          description: Order not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
+  /api/orders/{orderNumber}/cancel:
+    post:
+      summary: Cancel an order
+      description: |
+        Cancels an order. Only orders with status 'pending' or 'confirmed' can
+        be cancelled. Releases reserved stock if applicable.
+
+        **Authorization**:
+        - Customers can cancel only their own orders
+        - Admins can cancel any order
+      tags: [Orders]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: orderNumber
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^ORD-\d{5}$'
+          description: Human-readable order number (e.g., ORD-00001)
+      responses:
+        '200':
+          description: Order cancelled successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDetailDto'
+        '400':
+          description: Order cannot be cancelled (wrong status, already shipped)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Order not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    # -----------------------------------------------------------------------
+    # Checkout Request
+    # -----------------------------------------------------------------------
+    CheckoutRequestDto:
+      type: object
+      properties:
+        paymentMethod:
+          type: string
+          enum: [stripe, payOnDelivery, inStorePickup]
+          description: |
+            Payment method selection.
+            - stripe: Online card payment (registered users only)
+            - payOnDelivery: Cash at delivery (guest or registered)
+            - inStorePickup: Pay at shop (guest or registered)
+        guestEmail:
+          type: string
+          format: email
+          nullable: true
+          description: Required for guest checkout
+        guestName:
+          type: string
+          maxLength: 200
+          nullable: true
+          description: Guest's full name (optional for guest checkout)
+        guestPhone:
+          type: string
+          maxLength: 20
+          nullable: true
+          description: Guest's phone number (optional)
+        shippingAddress:
+          type: string
+          maxLength: 500
+          nullable: true
+          description: Shipping address. Required for delivery methods (stripe, payOnDelivery)
+        cartItems:
+          type: array
+          nullable: true
+          description: |
+            Guest cart items (bookId + quantity). Required for guest checkout.
+            For authenticated users, the server reads the cart from the database.
+          items:
+            $ref: '#/components/schemas/CheckoutCartItemDto'
+        idempotencyKey:
+          type: string
+          format: uuid
+          nullable: true
+          description: Unique key for idempotent order creation (alternative to header)
+      required:
+        - paymentMethod
+
+    CheckoutCartItemDto:
+      type: object
+      properties:
+        bookId:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+          minimum: 1
+      required:
+        - bookId
+        - quantity
+
+    # -----------------------------------------------------------------------
+    # Checkout Response
+    # -----------------------------------------------------------------------
+    CheckoutResponseDto:
+      type: object
+      properties:
+        orderId:
+          type: string
+          format: uuid
+        orderNumber:
+          type: string
+          example: ORD-00001
+        status:
+          type: string
+          enum: [pending, confirmed, cancelled]
+        paymentMethod:
+          type: string
+          enum: [stripe, payOnDelivery, inStorePickup]
+        paymentStatus:
+          type: string
+          enum: [unpaid, paid, refunded, partialRefund]
+        stripeCheckoutUrl:
+          type: string
+          format: uri
+          nullable: true
+          description: |
+            Stripe Checkout Session URL. Present only when paymentMethod is 'stripe'.
+            Frontend should redirect the user to this URL.
+        totalAmount:
+          type: number
+          format: decimal
+        placedAt:
+          type: string
+          format: date-time
+      required:
+        - orderId
+        - orderNumber
+        - status
+        - paymentMethod
+        - paymentStatus
+        - totalAmount
+        - placedAt
+
+    # -----------------------------------------------------------------------
+    # Order Detail
+    # -----------------------------------------------------------------------
+    OrderDetailDto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        orderNumber:
+          type: string
+          example: ORD-00001
+        customerId:
+          type: string
+          format: uuid
+          nullable: true
+        guestEmail:
+          type: string
+          format: email
+          nullable: true
+        guestName:
+          type: string
+          nullable: true
+        guestPhone:
+          type: string
+          nullable: true
+        shippingAddress:
+          type: string
+          nullable: true
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderItemDto'
+        subtotal:
+          type: number
+          format: decimal
+        total:
+          type: number
+          format: decimal
+        status:
+          type: string
+          enum: [pending, confirmed, processing, shipped, delivered, cancelled]
+        paymentMethod:
+          type: string
+          enum: [stripe, payOnDelivery, inStorePickup]
+        paymentStatus:
+          type: string
+          enum: [unpaid, paid, refunded, partialRefund]
+        placedAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - orderNumber
+        - items
+        - subtotal
+        - total
+        - status
+        - paymentMethod
+        - paymentStatus
+        - placedAt
+        - updatedAt
+
+    OrderItemDto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        bookId:
+          type: string
+          format: uuid
+        bookTitle:
+          type: string
+        isbn:
+          type: string
+        quantity:
+          type: integer
+        unitPrice:
+          type: number
+          format: decimal
+        subtotal:
+          type: number
+          format: decimal
+      required:
+        - id
+        - bookId
+        - bookTitle
+        - isbn
+        - quantity
+        - unitPrice
+        - subtotal
+
+    # -----------------------------------------------------------------------
+    # Error Response
+    # -----------------------------------------------------------------------
+    ProblemDetails:
+      type: object
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string

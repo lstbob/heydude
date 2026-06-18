@@ -1,0 +1,71 @@
+project:
+  name: "OMFG Books — Online Bookstore"
+  type: web-app
+  description: >
+    A small online bookstore complementing a brick-and-mortar shop.
+    Customers browse a catalog of books, add them to a cart, and place orders.
+  stakeholders:
+    - owner: "Shop owner — manages products, fulfills orders"
+    - customers: "~100/month — browse and buy books"
+  success_criteria:
+    - Reliable order placement (1-2 orders/day)
+    - Easy product management by owner
+    - Low-maintenance operation within $500/month budget
+
+constraints:
+  scale: low (~100 users/month, ~1-2 orders/day)
+  timeline: none
+  budget: "$500/month for hosting and services"
+  team_size: 1
+  infrastructure_cost_ceiling: "$100/month for hosting, DB, and related infrastructure"
+  hosting: "Shared VM or low-cost PaaS preferred over serverless (cost control)"
+
+scope:
+  in_scope:
+    - Product catalog (books with title, author, ISBN, price, description, cover image, categories)
+    - Inventory tracking with stock counts from day one
+    - Search and browse with category filters
+    - Shopping cart (add/remove/update quantities)
+    - Guest checkout (email only, cash payment options)
+    - Customer accounts (admin-enrolled, login, profile, order history)
+    - Checkout with multiple payment methods
+    - Admin area (manage products, manage customers, view/manage orders)
+    - Order management and fulfillment
+    - Email notifications for order confirmations and pickup
+  out_of_scope:
+    - Multi-vendor marketplace
+    - Subscription/recurring billing
+    - Native mobile apps
+    - Complex shipping integrations
+    - Coupon codes / promotions (MVP)
+    - Reviews and ratings (MVP)
+  mvp_candidate: >
+    Working online catalog with cart and checkout where customers can
+    browse books and place orders.
+
+security_decisions:
+  admin_accounts: >
+    Admin accounts are invite-only, created by the system owner via CLI/seed.
+    Customer accounts are created by the admin only (not self-signup).
+    Simple RBAC with ROLE_CUSTOMER and ROLE_ADMIN.
+  payment_card_data: >
+    No raw card numbers ever touch our servers or database. All card
+    payments are processed entirely via Stripe (Stripe Elements/Checkout).
+    "Card on delivery" is handled off-system via physical POS terminal
+    at the shop or delivery point.
+  authentication:
+    hashing: bcrypt (cost >= 12) or Argon2id
+    password_min_length: 8
+    rate_limit: "5 attempts per IP per minute on login"
+    lockout: "10 failed attempts = temporary lockout (15 min)"
+  tls: "TLS 1.2+ required for all connections. Let's Encrypt for certificates."
+  csrf: "Anti-CSRF tokens on all state-changing forms/endpoints. SameSite cookies."
+  security_headers: "CSP, HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy"
+
+non_functional_requirements:
+  uptime_target: "99% (acceptable for a small shop)"
+  backup: "Daily automated database backup, 30-day retention"
+  page_load_target: "< 2 seconds"
+  logging: "Structured JSON logging for auth, orders, and admin actions. 90-day retention."
+  data_retention: "Inactive accounts deleted after 2 years. Order data retained for tax compliance (7 years)."
+  privacy: "Account deletion and data export endpoints for GDPR/CCPA compliance."

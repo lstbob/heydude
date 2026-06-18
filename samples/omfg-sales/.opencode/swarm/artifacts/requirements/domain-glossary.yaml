@@ -1,0 +1,123 @@
+domain: Book Retail
+
+roles:
+  ROLE_ADMIN:
+    description: Shop owner. Can manage products, customers, orders, and inventory.
+    provisioning: Invite-only, created via CLI/seed by existing admin.
+  ROLE_CUSTOMER:
+    description: A registered buyer who can browse, cart, order, and view history.
+    provisioning: Created by admin only. No self-registration.
+
+terms:
+  Book:
+    description: A product in the catalog for sale
+    attributes:
+      - id (UUID)
+      - title
+      - author
+      - ISBN (unique identifier)
+      - price (in USD, positive decimal)
+      - description
+      - cover_image_url (HTTPS-only URL, validated)
+      - category
+      - stock_quantity (integer >= 0)
+      - low_stock_threshold (integer, default: 5)
+      - archived (boolean, soft-delete)
+
+  Category:
+    description: A grouping of books (e.g., Fiction, Non-Fiction, Science, History)
+
+  Customer:
+    description: A registered user who can browse, cart, and order books
+    attributes:
+      - id (UUID)
+      - name
+      - email (unique, used for login)
+      - shipping_address
+      - password_hash (bcrypt/Argon2id)
+      - role (ROLE_CUSTOMER | ROLE_ADMIN)
+      - created_at
+      - last_login_at
+
+  Guest:
+    description: An unregistered user browsing and checking out
+    notes: >
+      Guests can add items to session-based cart and checkout with
+      pay-on-delivery or in-store pickup only. No Stripe card payments.
+
+  Cart:
+    description: A temporary collection of books a customer intends to purchase
+    attributes:
+      - id (UUID)
+      - customer_id (nullable — null for guest carts)
+      - session_id (for guest carts)
+      - items (list of CartItem)
+      - subtotal (computed)
+
+  CartItem:
+    description: A single book and quantity in a cart
+    attributes:
+      - id (UUID)
+      - book_id
+      - quantity (positive integer, capped at available stock)
+      - unit_price (snapshot from book at add time)
+
+  Order:
+    description: A completed purchase
+    attributes:
+      - id (UUID)
+      - order_number (unique, human-readable, e.g., ORD-00001)
+      - customer_id (nullable for guest orders)
+      - guest_email (for guest orders)
+      - items (list of OrderItem)
+      - subtotal
+      - total
+      - status (pending, confirmed, processing, shipped, delivered, cancelled)
+      - payment_method (stripe, pay_on_delivery, in_store_pickup)
+      - payment_status (unpaid, paid, refunded, partial_refund)
+      - shipping_address
+      - placed_at
+      - updated_at
+
+  PaymentMethod:
+    description: How the customer pays
+    values:
+      - stripe: Online card payment via Stripe (registered users only)
+      - pay_on_delivery: Pay cash at delivery (guests and registered)
+      - in_store_pickup: Pay at the physical shop when picking up (guests and registered)
+    important: >
+      No raw card numbers ever touch our servers. Stripe handles all
+      card processing. "Card on delivery" uses a physical POS terminal
+      off-system.
+
+  OrderItem:
+    description: A single book and quantity in an order
+    attributes:
+      - id (UUID)
+      - book_id
+      - book_title (snapshot at order time)
+      - quantity
+      - unit_price (snapshot at order time)
+
+  OrderStatusTransition:
+    description: Audit log entry for order status changes
+    attributes:
+      - id (UUID)
+      - order_id
+      - old_status
+      - new_status
+      - changed_by (admin user ID)
+      - changed_at (timestamp)
+      - reason (optional)
+    notes: Immutable — append-only log.
+
+  Inventory:
+    description: Stock tracking for each book
+    attributes:
+      - book_id
+      - quantity_on_hand
+      - low_stock_threshold (default: 5)
+    notes: >
+      Stock decrements atomically on order placement.
+      Admin can manually adjust (for restocking).
+      All adjustments logged in audit trail.

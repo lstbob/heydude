@@ -1,0 +1,50 @@
+# --- OS ---
+.DS_Store
+Thumbs.db
+
+# --- .NET ---
+bin/
+obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.userprefs
+
+# --- Node ---
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+package-lock.json
+
+# --- Angular ---
+/dist/
+/tmp/
+/out-tsc/
+*.tsbuildinfo
+
+# --- Environment ---
+.env
+.env.local
+.env.*.local
+
+# --- IDE ---
+.vs/
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# --- Build ---
+wwwroot/
+
+# --- Test ---
+TestResults/
+coverage/
+*.trx
+*.coverage
+
+# --- Docker ---
+docker-compose.override.yml
